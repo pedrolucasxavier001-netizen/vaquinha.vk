@@ -9,7 +9,7 @@ const seed=[
 {id:'ex3',ex:1,title:'Cestas básicas para o inverno',desc:'Queremos montar 80 cestas básicas para famílias da vizinhança durante os meses mais frios. Cada R$ 100 viram uma cesta completa.',goal:8000,raised:2140,cat:'Cestas básicas para famílias de comunidades no final do ano',org:'Grupo Vizinhança Solidária',end:now+30*DAY,donors:[]}
 ];
 let db=null;try{db=JSON.parse(localStorage.getItem('mut2'))}catch(e){}
-if(!Array.isArray(db))db=[];
+if(!Array.isArray(db))db=seed.map(c=>({...c, status:'approved', donors:c.donors||[], hearts:c.hearts||0, created:now}));
 let store=null;
 (async()=>{try{
  if(!window.claude||!claude.use)return;
@@ -31,6 +31,8 @@ async function patch(c,ch){
  Object.assign(c,ch);if(!store)save();return true;
 }
 const save=()=>{try{localStorage.setItem('mut2',JSON.stringify(db));save.ok=true}catch(e){save.ok=false}};
+const readHistory=()=>{try{return JSON.parse(localStorage.getItem('mut_donations'))||[]}catch(e){return []}};
+const saveHistory=h=>{try{localStorage.setItem('mut_donations',JSON.stringify(h));return true}catch(e){return false}};
 let filter='Todas',pendImg='',qc='Todas',ql='Todas',qt='',qdone=false;
 const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const hit=(c,q)=>{const h=nz(c.title+' '+c.desc+' '+c.org+' '+c.cat);return nz(q).split(/\s+/).filter(Boolean).every(w=>h.includes(w))};
@@ -42,19 +44,31 @@ const pic=c=>/^data:image\/(jpeg|png|webp);base64,/.test(c.img||'')?c.img:'';
 const leftTxt=c=>{const d=left(c);return d<0?'Encerrada':d===0?'Termina hoje':d===1?'1 dia restante':d+' dias restantes'};
 function bricks(p,cls){const f=Math.round(Math.min(100,p)/5);return `<div class="bricks ${p>=100?'done':''} ${cls||''}" role="img" aria-label="${Math.round(p)}% da meta">${Array.from({length:20},(_,i)=>`<i class="${i<f?'on':''}" style="--i:${i}"></i>`).join('')}</div>`}
 function listView(){
- const items=qdone?db.filter(c=>(qc==='Todas'||c.cat===qc)&&(ql==='Todas'||c.loc===ql)&&hit(c,qt)):[];
- return `<section class="hero"><h1>Ajude e transforme vidas.</h1>
- <p>Crie uma vaquinha para a sua causa, compartilhe o link e acompanhe a meta crescer tijolo por tijolo.</p>
- <div class="cta"><a class="btn acc" href="#criar">Criar vaquinha</a><a class="btn ghost" href="#lista" data-act="goto">Buscar campanhas</a></div>
- ${bricks(70,'hero')}</section>
- <section class="panel" id="lista" style="margin-top:36px"><h2 style="font-size:28px;margin-bottom:6px">Buscar vaquinhas</h2><p class="meta" style="margin:0 0 16px">Escolha a categoria e a localização para encontrar campanhas.</p>
- <form id="busca" novalidate><label for="qt" style="margin-top:0">Palavra-chave</label><input id="qt" name="qt" type="search" value="${esc(qt)}" placeholder="Busque por título, descrição ou organizador" autocomplete="off"><div class="srow" style="margin-top:12px">
+ const visible=db.filter(c=>c.status!=='rejected' && (c.status==='approved'||c.ex||!c.status));
+ const items=qdone?visible.filter(c=>(qc==='Todas'||c.cat===qc)&&(ql==='Todas'||c.loc===ql)&&hit(c,qt)):visible.slice(0,6);
+ const totalRaised=db.reduce((n,c)=>n+(Number(c.raised)||0),0);
+ const totalDonors=db.reduce((n,c)=>n+(c.donors||[]).length,0);
+ return `<section class="hero hero-modern"><div class="hero-copy"><span class="eyebrow">Solidariedade que vira ação</span><h1>Quando a gente se une, o bem acontece.</h1>
+ <p>Encontre uma causa, ajude com qualquer valor ou crie uma vaquinha para mobilizar quem está com você.</p>
+ <div class="cta"><a class="btn acc" href="#criar">Criar minha vaquinha</a><a class="btn ghost" href="#lista" data-act="goto">Encontrar uma causa</a></div>
+ <div class="hero-stats"><div><strong>${db.length}</strong><span>campanhas ativas</span></div><div><strong>${brl(totalRaised)}</strong><span>já arrecadados</span></div><div><strong>${totalDonors}</strong><span>pessoas ajudando</span></div></div></div><div class="hero-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-heart">♥</div><div class="art-card art-card-main"><span class="tag">Sua ajuda importa</span><strong>100% de impacto</strong><div class="mini-progress"><i></i></div><small>cada gesto aproxima uma meta</small></div><div class="art-card art-card-float">✦ <span>Juntos</span></div></div></section>
+ <section class="trust-strip"><span>✓ Pagamento direto ao organizador</span><span>✓ Campanhas com transparência</span><span>✓ Você escolhe quanto doar</span></section>
+ <section class="stories" aria-labelledby="stories-title"><div class="section-heading"><div><span class="eyebrow">Vozes de quem recebeu ajuda</span><h2 id="stories-title" style="font-size:28px;margin:4px 0 6px">O bem continua depois da meta</h2><p class="meta" style="margin:0">Depoimentos demonstrativos para mostrar como as campanhas podem gerar impacto.</p></div><span class="story-note">Exemplos de demonstração</span></div><div class="story-grid"><article class="story-card"><div class="quote-mark" aria-hidden="true">“</div><p>Com o telhado consertado, minha filha voltou a frequentar a biblioteca sem medo da chuva. O espaço ficou vivo de novo.</p><strong>Marina, mãe e moradora</strong><span>Biblioteca do bairro · depoimento demonstrativo</span></article><article class="story-card story-card-accent"><div class="quote-mark" aria-hidden="true">“</div><p>Eu achei que não conseguiria pagar o tratamento sozinho. Cada contribuição trouxe alívio e esperança para a nossa família.</p><strong>Rafael, beneficiado</strong><span>Tratamento de saúde · depoimento demonstrativo</span></article><article class="story-card"><div class="quote-mark" aria-hidden="true">“</div><p>Receber uma cesta no momento certo ajudou a atravessar um mês difícil. Mais do que alimentos, recebemos cuidado.</p><strong>Joana, beneficiada</strong><span>Apoio comunitário · depoimento demonstrativo</span></article></div></section>
+ <section class="panel" id="lista" style="margin-top:36px"><div class="section-heading"><div><span class="eyebrow">Encontre uma causa</span><h2 style="font-size:28px;margin:4px 0 6px">Campanhas que precisam de você</h2><p class="meta" style="margin:0">Escolha uma causa e faça parte da transformação.</p></div><a class="text-link" href="#causas">Ver categorias →</a></div>
+ <form id="busca" novalidate><label for="qt" style="margin-top:20px">Palavra-chave</label><input id="qt" name="qt" type="search" value="${esc(qt)}" placeholder="Busque por título, causa ou organizador" autocomplete="off"><div class="srow" style="margin-top:12px">
  <div><label for="qc">Categoria</label><select id="qc" name="qc"><option value="Todas">Todas as categorias</option>${opts(CATS,qc)}</select></div>
  <div><label for="ql">Localização</label><select id="ql" name="ql"><option value="Todas">Todas as localizações</option>${opts(UFS,ql)}</select></div>
  <button class="btn">Buscar</button></div></form></section>
- ${qdone?`<h2 class="sec" style="font-size:24px">Resultados (${items.length})</h2>`:''}
- 
- ${!qdone?'':items.length?`<div class="grid">${items.map(c=>`<a class="card" href="#c/${esc(c.id)}">${pic(c)?`<img class="cimg" src="${pic(c)}" alt="">`:''}<span class="tag">${esc(c.cat)}</span><h3>${esc(c.title)}</h3><div class="meta">por ${esc(c.org)}${c.loc?' · '+esc(c.loc):''}${c.ex?' · exemplo':''}</div><div style="margin-top:14px">${bricks(pct(c))}</div><div class="nums"><span><strong>${brl(c.raised)}</strong> de ${brl(c.goal)}</span><span class="meta">${leftTxt(c)}</span></div></a>`).join('')}</div>`:`<div class="empty">Nenhuma campanha encontrada com esses filtros. <a href="#criar">Crie a primeira.</a></div>`}`;
+ ${qdone?`<h2 class="sec" style="font-size:24px">Resultados (${items.length})</h2>`:`<h2 class="sec" style="font-size:24px">Em destaque</h2>`}
+ ${items.length?`<div class="grid">${items.map(c=>`<a class="card" href="#c/${esc(c.id)}">${pic(c)?`<img class="cimg" src="${pic(c)}" alt="">`:''}<span class="tag">${esc(c.cat)}</span><h3>${esc(c.title)}</h3><div class="meta">por ${esc(c.org)}${c.loc?' · '+esc(c.loc):''}${c.ex?' · exemplo':''}</div><div style="margin-top:14px">${bricks(pct(c))}</div><div class="nums"><span><strong>${brl(c.raised)}</strong> de ${brl(c.goal)}</span><span class="meta">${leftTxt(c)}</span></div></a>`).join('')}</div>`:`<div class="empty">Nenhuma campanha encontrada com esses filtros. <a href="#criar">Crie a primeira.</a></div>`}`;
+}
+const canDelete=c=>Boolean(ownerId&&c&&c.owner&&c.owner===ownerId);
+async function removeCampaign(c){
+ if(!canDelete(c))return false;
+ if(store){try{await store.collection('campanhas').doc(c.id).delete()}catch(e){return false}}
+ db=db.filter(x=>x.id!==c.id);
+ if(!store)save();
+ return true;
 }
 function detailView(id){
  const c=db.find(x=>x.id===id);
@@ -80,7 +94,7 @@ function detailView(id){
  <div class="err" id="err" role="alert"></div>
  <button class="btn acc" style="width:100%;margin-top:8px">Continuar para o pagamento</button>
  <p class="hint">${c.pix||normLink(c.link)?'O pagamento vai direto para o organizador. O site não confirma pagamentos.':'Esta campanha ainda não cadastrou uma forma de pagamento.'}</p></form><div id="pixbox"></div>`:`<h2 style="font-size:24px">Campanha encerrada</h2><p class="meta">O prazo terminou, então esta campanha não recebe novas doações.</p>`}
- <button class="btn ghost" style="width:100%;margin-top:16px" data-act="heart" data-id="${esc(c.id)}">♥ Dar um coração (${c.hearts||0})</button><button class="btn ghost" style="width:100%;margin-top:10px" data-act="share">Copiar link da campanha</button></aside></div>`;
+ <button class="btn ghost" style="width:100%;margin-top:16px" data-act="heart" data-id="${esc(c.id)}">♥ Dar um coração (${c.hearts||0})</button><button class="btn whatsapp" style="width:100%;margin-top:10px" data-act="whatsapp">Compartilhar no WhatsApp</button><button class="btn ghost" style="width:100%;margin-top:10px" data-act="share">Copiar link da campanha</button>${canDelete(c)?`<button class="btn danger" style="width:100%;margin-top:10px" data-act="delete" data-id="${esc(c.id)}">Excluir minha vaquinha</button><p class="hint" style="text-align:center">Somente o criador desta campanha pode excluí-la.</p>`:''}</aside></div>`;
 }
 function createView(){pendImg='';
  const min=new Date(now+DAY).toISOString().slice(0,10);
@@ -137,20 +151,26 @@ async function doLogin(f){
 }
 const card=c=>`<a class="card" href="#c/${esc(c.id)}">${pic(c)?`<img class="cimg" src="${pic(c)}" alt="">`:''}<span class="tag">${esc(c.cat)}</span><h3>${esc(c.title)}</h3><div class="meta">por ${esc(c.org)}${c.loc?' · '+esc(c.loc):''} · ♥ ${c.hearts||0}</div><div style="margin-top:14px">${bricks(pct(c))}</div><div class="nums"><span><strong>${brl(c.raised)}</strong> de ${brl(c.goal)}</span><span class="meta">${leftTxt(c)}</span></div></a>`;
 const panels=a=>`<div class="grid">${a.map(s=>`<div class="panel"><h3 style="font-size:22px">${s[0]}</h3><p class="meta">${s[1]}</p></div>`).join('')}</div>`;
+function adminView(){const pending=db.filter(c=>c.status==='pending_review');const approved=db.filter(c=>c.status==='approved'||c.ex);const rejected=db.filter(c=>c.status==='rejected');return `<section class="hero" style="padding-bottom:20px"><span class="eyebrow">Gestão segura</span><h1 style="font-size:clamp(34px,6vw,60px);max-width:none">Painel administrativo</h1><p>Revise campanhas antes que sejam publicadas. Nesta versão, os dados ainda ficam neste navegador.</p></section><div class="admin-stats"><div><strong>${pending.length}</strong><span>Aguardando revisão</span></div><div><strong>${approved.length}</strong><span>Aprovadas</span></div><div><strong>${rejected.length}</strong><span>Recusadas</span></div></div><section class="panel admin-panel"><div class="section-heading"><div><span class="eyebrow">Fila de moderação</span><h2 style="font-size:26px;margin:4px 0 0">Campanhas enviadas</h2></div><a class="btn ghost" href="#criar">Nova campanha</a></div>${db.length?`<div class="admin-list">${db.map(c=>`<div class="admin-row"><div><span class="tag">${esc(c.status||'approved')}</span><h3>${esc(c.title)}</h3><p class="meta">${esc(c.org)} · ${esc(c.cat)} · meta ${brl(c.goal)}</p></div><div class="admin-actions">${c.status==='pending_review'?`<button class="btn" data-act="approve" data-id="${esc(c.id)}">Aprovar</button><button class="btn danger" data-act="reject" data-id="${esc(c.id)}">Recusar</button>`:`<span class="meta">${c.status==='rejected'?'Rejeitada':'Publicada'}</span>`}</div></div>`).join('')}</div>`:`<div class="empty">Nenhuma campanha cadastrada.</div>`}</section>`}
+
 function extraView(h){
  const head=(t,p)=>`<section class="hero" style="padding-bottom:12px"><h1 style="font-size:clamp(32px,6vw,56px);max-width:none">${t}</h1><p>${p}</p></section>`;
  const grid=a=>`<div class="grid">${a.map(card).join('')}</div>`;
  if(h==='amadas'){const a=db.filter(c=>(c.hearts||0)>0||c.donors.length>0).sort((x,y)=>(y.hearts||0)-(x.hearts||0)||y.donors.length-x.donors.length).slice(0,12);return head('Mais amadas','As vaquinhas que mais receberam corações e doações.')+(a.length?grid(a):`<div class="empty">Ainda não há campanhas amadas. Abra uma vaquinha e toque no coração.</div>`)}
+ if(h==='historico')return historyView();
  if(h==='dados')return dataView();
  if(h==='coracoes')return head('Corações','O coração é uma forma gratuita de apoiar uma vaquinha. Cada pessoa pode dar um coração por campanha, e as mais amadas ganham destaque.')+`<div class="cta" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px"><a class="btn acc" href="#amadas">Ver as mais amadas</a><a class="btn ghost" href="#doar">Escolher uma vaquinha</a></div>`;
  if(h==='causas')return head('Causas','Escolha uma causa para ver as vaquinhas.')+`<div class="grid">${CATS.map((k,i)=>`<a class="card" href="#causa/${i}"><h3 style="font-size:20px">${esc(k)}</h3><div class="meta">${db.filter(c=>c.cat===k).length} vaquinhas</div></a>`).join('')}</div>`;
  if(h==='ongs'){const a=db.filter(c=>c.ong);return head('ONGs','Organizações e instituições que arrecadam pela plataforma.')+(a.length?grid(a):`<div class="empty">Nenhuma ONG cadastrada ainda. Ao criar uma vaquinha, marque “Sou uma ONG ou instituição”.</div>`)}
+ if(h==='admin')return adminView();
  if(h==='anuncios')return head('Anúncios','Divulgue sua vaquinha para alcançar mais gente.')+panels([['Compartilhe o link','Abra sua campanha e use “Copiar link da campanha” para enviar por mensagem e redes sociais.'],['Capriche na história','Uma imagem boa e uma descrição clara aumentam a chance de ajuda.'],['Anúncios pagos','Em breve. Ainda não estão disponíveis neste protótipo.']]);
  if(h==='equipes')return head('Equipes','Organize uma vaquinha junto com outras pessoas.')+panels([['Vários organizadores','Convide quem vai cuidar da campanha com você. Em breve.'],['Meta em conjunto','Turmas, grupos e times poderão arrecadar juntos. Em breve.']])+`<div style="margin:24px 0"><a class="btn acc" href="#criar">Criar vaquinha</a></div>`;
  return '';
 }
 document.addEventListener('click',e=>{if(!e.target.closest('.dd'))document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'))});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'))});
+function historyView(){const h=readHistory().sort((a,b)=>b.createdAt-a.createdAt);const total=h.filter(x=>x.status==='confirmed').reduce((n,x)=>n+x.amount,0);return `<section class="hero" style="padding-bottom:12px"><span class="eyebrow">Transparência para quem ajuda</span><h1 style="font-size:clamp(32px,6vw,56px);max-width:none">Meu histórico de doações</h1><p>Acompanhe o que você simulou nesta demonstração. Nenhum pagamento real é processado.</p></section><div class="history-summary"><div><strong>${h.length}</strong><span>registros</span></div><div><strong>${brl(total)}</strong><span>confirmados</span></div></div><section class="panel history-panel"><h2 style="font-size:24px">Atividades recentes</h2>${h.length?`<div class="history-list">${h.map(x=>`<div class="history-row"><div><strong>${esc(x.campaignTitle)}</strong><div class="meta">${esc(x.donor)} · ${new Date(x.createdAt).toLocaleString('pt-BR')}</div></div><div class="history-right"><strong>${brl(x.amount)}</strong><span class="status-pill ${x.status}">${x.status==='confirmed'?'Confirmada':'Pendente'}</span></div></div>`).join('')}</div>`:`<div class="empty">Você ainda não simulou uma doação. <a href="#doar">Encontrar uma campanha</a></div>`}</section>`}
+
 function dataView(){const nd=db.reduce((n,c)=>n+(c.donors||[]).length,0);return `<section class="hero" style="padding-bottom:12px"><h1 style="font-size:clamp(32px,6vw,56px);max-width:none">Exportar dados</h1><p>Salve no seu computador as informações do site: ${db.length} campanhas e ${nd} doações.</p></section><div class="grid">${[['Campanhas (.csv)','Planilha com título, descrição, categoria, estado, organizador, meta e valor arrecadado.','campanhas'],['Doações (.csv)','Planilha com doador, valor e mensagem de cada doação.','doacoes'],['Backup completo (.json)','Tudo em um só arquivo, incluindo as imagens das campanhas.','backup']].map(s=>`<div class="panel"><h3 style="font-size:22px">${s[0]}</h3><p class="meta">${s[1]}</p><button class="btn" type="button" data-act="export" data-k="${s[2]}">Baixar</button></div>`).join('')}</div><p class="note">Senhas e contas de acesso não entram nos arquivos.</p>`}
 let dl=null;
 async function doExport(k){
@@ -210,7 +230,7 @@ function showPix(c,v,n,m){
   const warn=li.verified?'':`<p class="note" style="border:1.5px solid var(--err);color:var(--ink);margin-top:8px"><strong>${li.spoof?'Atenção:':'Aviso:'}</strong> ${li.spoof?'o endereço <strong>'+esc(li.host)+'</strong> lembra o nome de um serviço conhecido, mas não é o endereço oficial dele. Pode ser golpe. Só pague se tiver certeza de que confia no organizador.':'este link leva a <strong>'+esc(li.host)+'</strong>, um site que não verificamos. Confira o endereço e só pague se confiar no organizador.'}</p>`;
   h+=`<h4 style="margin:16px 0 0">${c.pix?'Ou por link de pagamento':'Por link de pagamento'}</h4>${warn}<a class="btn" style="display:block;text-align:center;margin-top:8px" href="${esc(lk)}" target="_blank" rel="noopener noreferrer">${li.verified?'Abrir pagamento':'Continuar mesmo assim'} (${esc(li.host)})</a><p class="hint">O link abre em outra aba. Confira o endereço e o nome do recebedor antes de pagar.</p>`;
  }
- h+=`<button type="button" class="btn acc" style="width:100%;margin-top:12px" data-act="paid">Já fiz o pagamento</button>`;
+ h+=`<div class="simulation-box"><strong>Modo demonstração</strong><p class="hint">Escolha um resultado para ver o histórico funcionar. Nenhuma cobrança real será feita.</p><button type="button" class="btn acc" style="width:100%;margin-top:8px" data-act="paid">Simular pagamento aprovado</button><button type="button" class="btn ghost" style="width:100%;margin-top:8px" data-act="pending">Simular pagamento pendente</button></div>`;
  $('#pixbox').innerHTML=h;$('#pixbox').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2600)}
@@ -222,7 +242,8 @@ function route(keep){renderAcct();{const n=$('#mainnav');n&&n.classList.remove('
  $('#app').innerHTML=xv?xv:h==='criar'?createView():h==='sobre'?sobreView():h==='arrecadar'?arrecadarView():h.startsWith('c/')?detailView(decodeURIComponent(h.slice(2))):listView();
  if(!keep&&!h.startsWith('lista'))window.scrollTo(0,0);if(!keep&&(h==='doar'||h==='buscar'||h.startsWith('causa/'))){const l=$('#lista');l&&l.scrollIntoView();if(h==='buscar'){const q=$('#qt');q&&q.focus()}}
 }
-let me='';try{me=localStorage.getItem('mut_me')||''}catch(e){}
+let me='',ownerId='';
+try{me=localStorage.getItem('mut_me')||'';ownerId=localStorage.getItem('mut_owner_id')||'';if(!ownerId){ownerId='owner_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);localStorage.setItem('mut_owner_id',ownerId)}}catch(e){}
 function renderAcct(){const a=$('#acct');if(!a)return;a.innerHTML=me?`<span class="meta" style="padding:0 6px">Olá, ${esc(me)}</span><button class="lb" type="button" data-act="logout">Sair</button>`:`<button class="lb" type="button" data-act="login">Entrar</button>`}
 addEventListener('hashchange',()=>route());
 setTimeout(()=>{let seen=false;try{seen=sessionStorage.getItem('mut_seen')==='1';sessionStorage.setItem('mut_seen','1')}catch(e){}if(!me&&!seen){const d=$('#dlg');if(d&&d.showModal){setMode('in');d.showModal();$('#le').focus()}}},400);
@@ -248,11 +269,12 @@ document.addEventListener('click',e=>{
  else if(a==='login'){setMode('in');$('#dlg').showModal();$('#le').focus()}
  else if(a==='logout'){me='';try{localStorage.removeItem('mut_me')}catch(x){}renderAcct();if(location.hash.startsWith('#c/'))route(true);toast('Você saiu.')}
  else if(a==='dd'){const d=b.parentElement,o=!d.classList.contains('open');document.querySelectorAll('.dd.open').forEach(x=>x.classList.remove('open'));d.classList.toggle('open',o);b.setAttribute('aria-expanded',o)}
+ else if(a==='approve'||a==='reject'){const c=db.find(x=>x.id===b.dataset.id);if(!c)return;c.status=a==='approve'?'approved':'rejected';save();route(true);toast(a==='approve'?'Campanha aprovada.':'Campanha recusada.')}
+ else if(a==='delete'){const c=db.find(x=>x.id===b.dataset.id);if(!c)return;if(!canDelete(c)){toast('Somente quem criou a campanha pode excluí-la.');return}if(!confirm('Excluir esta vaquinha? Esta ação não pode ser desfeita.'))return;removeCampaign(c).then(ok=>{if(ok){location.hash='doar';toast('Vaquinha excluída.')}else toast('Não foi possível excluir a vaquinha. Verifique a permissão de edição.')})}
  else if(a==='heart'){const c=db.find(x=>x.id===b.dataset.id);if(!c)return;let hs=[];try{hs=JSON.parse(localStorage.getItem('mut_h'))||[]}catch(x){}
   if(hs.includes(c.id)){toast('Você já deu um coração a esta campanha.');return}
   patch(c,{hearts:(c.hearts||0)+1}).then(ok=>{if(ok){hs.push(c.id);try{localStorage.setItem('mut_h',JSON.stringify(hs))}catch(x){}route(true);toast('Coração enviado!')}else toast('Não foi possível enviar o coração: é preciso permissão de edição neste site.')})}
- else if(a==='paid'){if(!pend)return;const c=db.find(x=>x.id===pend.id);if(!c)return;const p=pend;
-  patch(c,{raised:c.raised+p.v,donors:[{n:p.n,v:p.v,m:p.m,pix:1},...c.donors]}).then(ok=>{if(ok){pend=null;route(true);toast('Obrigado! Sua doação de '+brl(p.v)+' foi registrada.')}else toast('Não foi possível registrar a doação: é preciso permissão de edição neste site.')})}
+ else if(a==='paid'||a==='pending'){if(!pend)return;const c=db.find(x=>x.id===pend.id);if(!c)return;const p=pend, status=a==='paid'?'confirmed':'pending', h=readHistory();h.unshift({id:'d'+Date.now().toString(36),campaignId:c.id,campaignTitle:c.title,donor:p.n,amount:p.v,message:p.m,status,method:c.pix?'pix':'link',createdAt:Date.now()});saveHistory(h);if(status==='confirmed'){patch(c,{raised:c.raised+p.v,donors:[{n:p.n,v:p.v,m:p.m,pix:1,status:'confirmed',createdAt:Date.now()},...c.donors]}).then(ok=>{if(ok){pend=null;route(true);toast('Doação simulada e confirmada no histórico.')}else toast('Histórico salvo, mas não foi possível atualizar a campanha.')})}else{pend=null;route(true);toast('Doação simulada como pendente. Veja em Meu histórico.')}}
  else if(a==='copypix'){const t=$('#pc');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Código copiado'),()=>toast('Copie o código selecionado'))}catch(x){toast('Copie o código selecionado')}}
  else if(a==='export'){doExport(b.dataset.k)}
  else if(a==='closedlg'){$('#dlg').close()}
@@ -260,6 +282,7 @@ document.addEventListener('click',e=>{
  else if(a==='google'){$('#lerr').textContent='O login com Google ainda não está disponível neste protótipo. Use e-mail e senha.'}
  else if(a==='rmimg'){pendImg='';$('#prev').innerHTML='';$('#img').value='';b.hidden=true}
  else if(a==='share'){const u=location.href;try{navigator.clipboard.writeText(u).then(()=>toast('Link copiado'),()=>toast('Copie o link na barra do navegador'))}catch(x){toast('Copie o link na barra do navegador')}}
+ else if(a==='whatsapp'){const c=db.find(x=>x.id===new URLSearchParams(location.hash.split('?')[1]||'').get('id'));const text=encodeURIComponent('Olha esta vaquinha do bem: '+document.title+' '+location.href);window.open('https://wa.me/?text='+text,'_blank','noopener,noreferrer')}
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,err=$('#err');
@@ -268,13 +291,13 @@ document.addEventListener('submit',e=>{
  if(f.id==='donate'){
   const c=db.find(x=>x.id===f.dataset.id),v=Math.round(Number(f.v.value));
   if(!(v>=1)){err.textContent='Informe um valor de pelo menos R$ 1.';f.v.focus();return}
-  if(!c.pix&&!normLink(c.link)){err.textContent='Esta campanha ainda não cadastrou uma forma de pagamento.';return}showPix(c,v,f.n.value.trim()||'Anônimo',f.m.value.trim());
+  if(!c.pix&&!normLink(c.link)){showPix(c,v,f.n.value.trim()||'Anônimo',f.m.value.trim());return}showPix(c,v,f.n.value.trim()||'Anônimo',f.m.value.trim());
  }else if(f.id==='create'){
   const t=f.t.value.trim(),d=f.d.value.trim(),g=Number(f.g.value),en=f.e.value?new Date(f.e.value+'T23:59:59').getTime():0,o=f.o.value.trim(),pix=normPix(f.pt.value,f.pk.value),lnk=normLink(f.pl.value);
   const m=t.length<5?['t','Escreva um título com pelo menos 5 letras.']:d.length<30?['d','Descreva a campanha com pelo menos 30 caracteres.']:!(g>=100)?['g','A meta mínima é R$ 100.']:!(en>Date.now())?['e','Escolha uma data limite no futuro.']:!f.l.value?['l','Selecione o estado da campanha.']:(f.pk.value.trim()||f.pt.value)&&!pix?['pk','Escolha o tipo e digite uma chave Pix válida.']:f.pl.value.trim()&&!lnk?['pl','O link precisa ser um endereço completo que comece com https://']:!pix&&!lnk?['pk','Informe uma chave Pix ou um link de pagamento.']:!o?['o','Informe o nome de quem organiza.']:null;
   if(m){err.textContent=m[1];f[m[0]].focus();return}
   const id='u'+Date.now().toString(36);
-  const done=publish({id,title:t,desc:d,goal:Math.round(g),raised:0,cat:f.c.value,org:o,end:en,donors:[],img:pendImg,loc:f.l.value,ong:f.ong.checked,pix,pixType:f.pt.value,link:lnk,created:Date.now()});
+  const done=publish({id,title:t,desc:d,goal:Math.round(g),raised:0,cat:f.c.value,org:o,end:en,donors:[],img:pendImg,loc:f.l.value,ong:f.ong.checked,pix,pixType:f.pt.value,link:lnk,created:Date.now(),status:'pending_review',owner:ownerId});
   done.then(m=>{if(publish.ok)location.hash='c/'+id;toast(m)});
  }
 });
